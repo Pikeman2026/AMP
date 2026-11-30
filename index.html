@@ -1,0 +1,126 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FFSD AMP Pilot V5.1</title>
+<style>
+body{margin:0;background:#f4f6f9;color:#202a35;font:14px Arial}header{background:#183653;color:white;padding:16px 22px}nav{background:white;padding:9px;display:flex;gap:5px;position:sticky;top:0}button{cursor:pointer;border:1px solid #d5dce5;border-radius:6px;padding:8px 11px;background:white}button.primary{background:#2459a6;color:white;border:0;font-weight:bold}button.active{background:#e5eefb;color:#164a91}main{max-width:1200px;margin:18px auto;padding:0 15px}.view{display:none}.view.active{display:block}.card{background:white;border:1px solid #d9e0e8;border-radius:9px;padding:15px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.metric{font-size:26px;font-weight:bold}.muted{color:#687789;font-size:12px}h2{margin:0 0 8px}label{display:block;margin:9px 0 4px;font-weight:bold;font-size:12px;color:#59697a}input,select,textarea{width:100%;padding:9px;border:1px solid #cbd4df;border-radius:6px;font:inherit;box-sizing:border-box}textarea{min-height:250px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #e0e5eb}th{font-size:11px;color:#667;text-transform:uppercase}.pill{border-radius:20px;padding:4px 8px;font-size:11px;background:#e8f0ff}.red{background:#fde9e9}.green{background:#e6f5ec}.amber{background:#fff3d7}.notice{padding:11px;background:#eef4fc;border:1px solid #cbdcf3;border-radius:7px;margin:10px 0}.warn{background:#fff8e8;border-color:#ead7a6}.modal{display:none;position:fixed;inset:0;background:#0007;align-items:center;justify-content:center;padding:15px}.modal.show{display:flex}.box{background:white;border-radius:10px;padding:18px;width:min(950px,96vw);max-height:94vh;overflow:auto}.head{display:flex;justify-content:space-between;align-items:center}.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.day{background:white;border:1px solid #ddd;min-height:75px;padding:5px;font-size:11px}.event{display:block;background:#e8f0ff;padding:3px;margin-top:4px;overflow-wrap:anywhere}.actions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}@media(max-width:750px){.grid,.two{grid-template-columns:1fr 1fr}nav{overflow:auto}.day{min-height:55px}}@media print{header,nav,main,.head,.no-print{display:none!important}.modal{display:block!important;position:static;background:white}.box{width:100%;max-height:none}}
+</style></head><body>
+<header><b>FFSD Attendance Management Program — Pilot V5.1</b><div class="muted" style="color:white">Local testing prototype</div></header><nav id="nav"></nav><main>
+<section id="dashboard" class="view active"></section><section id="employees" class="view"></section><section id="calendar" class="view"></section><section id="reviews" class="view"></section><section id="documents" class="view"></section><section id="admin" class="view"></section></main>
+<div class="modal" id="modal"><div class="box" id="box"></div></div>
+<script>
+const KEY="ffsd_amp_pilot_51";
+const seed={org:"Flin Flon School Division",supervisor:"Maintenance Supervisor",rules:{entry:4,advanceOcc:3,advanceDays:6,months:5},
+employees:[{id:1,name:"Sharon Chaisson (DEMO)",position:"Custodian",school:"McIsaac School",group:"USW",step:1,start:"2026-02-12"},{id:2,name:"Demo Employee B",position:"Maintenance Helper",school:"Division Office",group:"USW",step:2,start:"2026-07-01"}],
+absences:[{id:1,eid:1,date:"2025-09-22",days:1,reason:"Illness",class:"Counted"},{id:2,eid:1,date:"2025-10-17",days:1,reason:"Illness",class:"Counted"},{id:3,eid:1,date:"2025-12-03",days:.75,reason:"Medical appointment",class:"Counted"},{id:4,eid:1,date:"2026-01-12",days:1,reason:"Illness",class:"Counted"},{id:5,eid:1,date:"2026-02-02",days:2,reason:"Illness",class:"Counted"}],drafts:[]};
+let db;try{db=JSON.parse(localStorage.getItem(KEY))||JSON.parse(JSON.stringify(seed))}catch(e){db=JSON.parse(JSON.stringify(seed))}
+const tabs=["dashboard","employees","calendar","reviews","documents","admin"];
+function save(){localStorage.setItem(KEY,JSON.stringify(db))}
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function val(id){return document.getElementById(id)?.value||""}
+function E(id){return db.employees.find(e=>e.id==id)}
+function A(id){return db.absences.filter(a=>a.eid==id)}
+function counted(id){return A(id).filter(a=>a.class==="Counted")}
+function occ(id){return counted(id).length}
+function days(id){return counted(id).reduce((s,a)=>s+ +a.days,0)}
+function stat(e){if(!e.step&&occ(e.id)>=db.rules.entry)return ["Entry review","red"];if(e.step&&(occ(e.id)>=db.rules.advanceOcc||days(e.id)>=db.rules.advanceDays))return ["Step "+(e.step+1)+" review","red"];return ["Monitoring","green"]}
+function go(id){tabs.forEach(t=>{document.getElementById(t).className="view"+(t===id?" active":"");document.getElementById("n-"+t).className=t===id?"active":""});render(id)}
+function render(id){({dashboard:dash,employees:emps,calendar:cal,reviews:reviews,documents:docs,admin:admin})[id]()}
+function init(){document.getElementById("nav").innerHTML=tabs.map(t=>`<button id="n-${t}" onclick="go('${t}')">${t[0].toUpperCase()+t.slice(1)}</button>`).join("");go("dashboard")}
+function dash(){let f=db.employees.filter(e=>stat(e)[1]==="red");document.getElementById("dashboard").innerHTML=`<h2>What needs attention?</h2><div class=grid><div class=card>Employees<div class=metric>${db.employees.length}</div></div><div class=card>Review flags<div class=metric>${f.length}</div></div><div class=card>Absence records<div class=metric>${db.absences.length}</div></div><div class=card>Saved drafts<div class=metric>${db.drafts.length}</div></div></div><div class=two><div class=card><h3>Review queue</h3><table><tr><th>Employee</th><th>Status</th><th></th></tr>${f.map(e=>`<tr><td>${esc(e.name)}</td><td>${stat(e)[0]}</td><td><button onclick="caseView(${e.id})">Open</button></td></tr>`).join("")||"<tr><td colspan=3>No flags</td></tr>"}</table></div><div class=card><h3>Quick actions</h3><div class=actions><button class=primary onclick=absenceForm()>Record absence</button><button onclick=employeeForm()>Add employee</button><button onclick="go('documents')">Generate FFSD letter</button><button onclick=exportData()>Export backup</button></div><div class="notice warn">Use fictional/anonymized test records only. This is not a secure production system.</div></div></div>`}
+function emps(){document.getElementById("employees").innerHTML=`<h2>Employees</h2><button class=primary onclick=employeeForm()>+ Add employee</button><div class=card><table><tr><th>Employee</th><th>School/Department</th><th>Group</th><th>Step</th><th>Occurrences / Days</th><th>Status</th><th></th></tr>${db.employees.map(e=>`<tr><td>${esc(e.name)}<br><span class=muted>${esc(e.position)}</span></td><td>${esc(e.school)}</td><td>${esc(e.group)}</td><td>${e.step||"Not enrolled"}</td><td>${occ(e.id)} / ${days(e.id)}</td><td>${stat(e)[0]}</td><td><button onclick="caseView(${e.id})">Open</button></td></tr>`).join("")}</table></div>`}
+function employeeForm(){modal(`<h2>Add employee</h2><label>Name</label><input id=nm><label>Position</label><input id=pos><label>School/Department</label><input id=sch><label>Employee group</label><input id=grp value=USW><label>Current step (0 = not enrolled)</label><input id=st type=number value=0><label>Step start date</label><input id=start type=date><button class=primary onclick="saveEmployee()">Save</button>`)}
+function saveEmployee(){
+ let name=val("nm").trim();
+ if(!name){alert("Enter an employee name.");return}
+ if(db.employees.some(e=>e.name.trim().toLowerCase()===name.toLowerCase())){
+  alert("An employee with this name already exists. Open the existing employee record instead of creating a duplicate.");return;
+ }
+ db.employees.push({id:Date.now(),name,position:val("pos"),school:val("sch"),group:val("grp"),step:+val("st"),start:val("start")});
+ save();close();emps();
+}
+function editEmployee(id){
+ let e=E(id);
+ modal(`<h2>Edit employee</h2><label>Name</label><input id=enm value="${esc(e.name)}"><label>Position</label><input id=epos value="${esc(e.position)}"><label>School/Department</label><input id=esch value="${esc(e.school)}"><label>Employee group</label><input id=egrp value="${esc(e.group)}"><label>Current step</label><input id=est type=number value="${e.step}"><label>Step start date</label><input id=estart type=date value="${e.start||""}"><button class=primary onclick="updateEmployee(${id})">Save changes</button>`);
+}
+function updateEmployee(id){
+ let e=E(id),name=val("enm").trim();
+ if(!name){alert("Enter an employee name.");return}
+ if(db.employees.some(x=>x.id!==id&&x.name.trim().toLowerCase()===name.toLowerCase())){alert("Another employee already has this name. Check the existing record.");return}
+ Object.assign(e,{name,position:val("epos"),school:val("esch"),group:val("egrp"),step:+val("est"),start:val("estart")});
+ save();close();emps();
+}
+function deleteEmployee(id){
+ let e=E(id);if(!e)return;
+ let ac=db.absences.filter(a=>a.eid===id).length,dr=db.drafts.filter(d=>d.eid===id).length;
+ if(!confirm(`Delete ${e.name}? This also deletes ${ac} linked absence record(s) and ${dr} saved draft(s). Export a backup first if you may need them.`))return;
+ db.employees=db.employees.filter(x=>x.id!==id);
+ db.absences=db.absences.filter(a=>a.eid!==id);
+ db.drafts=db.drafts.filter(d=>d.eid!==id);
+ save();close();emps();
+}
+function absenceForm(eid){modal(`<h2>Record absence</h2><label>Employee</label><select id=ae>${db.employees.map(e=>`<option value=${e.id} ${e.id==eid?"selected":""}>${esc(e.name)}</option>`).join("")}</select><label>Date</label><input id=dt type=date value="${new Date().toISOString().slice(0,10)}"><label>Duration (days)</label><input id=dy type=number step=.25 value=1><label>Reason</label><input id=rs><label>AMP classification</label><select id=cl><option>Counted</option><option>HR Review</option><option>Protected/Excluded</option><option>Not Determined</option><option>Culpable - separate process</option></select><label>Notes (avoid medical detail)</label><input id=no><button class=primary onclick="db.absences.push({id:Date.now(),eid:+val('ae'),date:val('dt'),days:+val('dy'),reason:val('rs'),class:val('cl')});save();close();dash()">Save absence</button>`)}
+function caseView(id){let e=E(id);modal(`<h2>${esc(e.name)} — Case review</h2><div class=notice><b>System status:</b> ${stat(e)[0]}<br>${occ(id)} counted occurrences and ${days(id)} counted days. HR Review, protected/excluded and undetermined records are not included in this pilot total.</div><div class=actions><button class=primary onclick="absenceForm(${id})">Add absence</button><button onclick="generate(${id})">Generate FFSD letter</button><button onclick="editEmployee(${id})">Edit employee</button><button class="danger" onclick="deleteEmployee(${id})">Delete employee</button><button onclick="go('calendar');close();setTimeout(()=>{document.getElementById('ce').value='${id}';drawCal()},50)">Calendar</button></div><table><tr><th>Date</th><th>Days</th><th>Reason</th><th>Classification</th></tr>${A(id).map(a=>`<tr><td>${a.date}</td><td>${a.days}</td><td>${esc(a.reason)}</td><td>${esc(a.class)}</td></tr>`).join("")}</table>`)}
+function cal(){document.getElementById("calendar").innerHTML=`<h2>Attendance calendar</h2><div class=card><label>Employee</label><select id=ce onchange=drawCal()><option value=all>All employees</option>${db.employees.map(e=>`<option value=${e.id}>${esc(e.name)}</option>`).join("")}</select><label>Month</label><input id=cm type=month value="${new Date().toISOString().slice(0,7)}" onchange=drawCal()><div id=calgrid></div></div>`;drawCal()}
+function drawCal(){let m=val("cm"),filter=val("ce")||"all",[y,mo]=m.split("-").map(Number),off=(new Date(y,mo-1,1).getDay()+6)%7,n=new Date(y,mo,0).getDate(),s="<div class=calendar>"+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=>`<b>${x}</b>`).join("");for(let i=0;i<off;i++)s+="<div class=day></div>";for(let d=1;d<=n;d++){let date=`${m}-${String(d).padStart(2,"0")}`,items=db.absences.filter(a=>a.date===date&&(filter==="all"||a.eid==filter));s+=`<div class=day><b>${d}</b>${items.map(a=>`<span class=event>${esc(E(a.eid)?.name)} · ${a.days}d</span>`).join("")}</div>`}document.getElementById("calgrid").innerHTML=s+"</div>"}
+function reviews(){let f=db.employees.filter(e=>stat(e)[1]==="red");document.getElementById("reviews").innerHTML=`<h2>Threshold reviews</h2><div class=notice>These are review prompts, not automatic employment decisions.</div><div class=card><table><tr><th>Employee</th><th>Step</th><th>Occurrences</th><th>Days</th><th></th></tr>${f.map(e=>`<tr><td>${esc(e.name)}</td><td>${e.step}</td><td>${occ(e.id)}</td><td>${days(e.id)}</td><td><button onclick="caseView(${e.id})">Review</button></td></tr>`).join("")||"<tr><td colspan=5>No reviews currently flagged.</td></tr>"}</table></div>`}
+const template=`{{date}}
+
+{{employee}}
+{{position}}
+{{school}}
+
+Re: Attendance Management Program – Step {{step}} Notification
+
+Dear {{salutation}},
+
+This letter is to formally advise you that, following a review of your attendance record, you have been placed at Step {{step}} of the Flin Flon School Division's Employee Attendance Management Program.
+
+A review of your attendance over the previous {{review_months}} month period indicates that you have had {{absence_count}} absences, as outlined in the attached Attendance Record. The Flin Flon School Division's attendance management goal is fewer than four incidents or six days of sick leave during any five-working-month period. The Division-wide average sick leave utilization is {{division_average}}.
+
+The Division recognizes that employees may experience illness or injury and that sick leave is an important employee benefit. However, regular and reliable attendance is essential to maintaining continuity of programming, student support, and effective school operations. The purpose of the Attendance Management Program is to encourage consistent attendance while identifying opportunities for support where needed.
+
+Based on your current attendance record, you are being monitored at Step {{step}} of the program. Your attendance will be monitored over the next five working months, beginning {{monitor_start}}, and ending {{monitor_end}}.
+
+During this monitoring period, the following expectations and conditions will apply:
+
+• You are expected to make every reasonable effort to establish and maintain regular and reliable attendance at work.
+• Your attendance will continue to be reviewed throughout the monitoring period.
+• You will advance to Step {{advance_step}} if you incur three incidents of absence due to illness or injury during the five-month monitoring period.
+• You may move to Step {{reduction_step}} if your absenteeism is fewer than three incidents during the monitoring period.
+
+Medical documentation {{medical_status}} is required at this time. Where required, documentation must be provided in accordance with Division policy and applicable collective agreement provisions.
+
+The Division recognizes that there may be circumstances affecting an employee's attendance. If there are factors contributing to your absences that you wish the Division to consider, or if there are supports or accommodations that may assist you in maintaining regular attendance, you are encouraged to contact the Division Office. Any information provided will be handled appropriately and confidentially.
+
+Your attendance will be reviewed at the conclusion of the five-month monitoring period, and you will receive written notification of any change in your Attendance Management Program status or any further steps required.
+
+Please be advised that continued absenteeism and an inability to meet the expectations of the Attendance Management Program may result in further steps under the program and, where appropriate, additional employment-related action, up to and including termination of employment. Any such action will be considered in accordance with applicable legislation, collective agreement provisions, and the Division's policies.
+
+The Flin Flon School Division values its employees and recognizes the important contributions each individual makes to our schools and students. We are hopeful that you will be able to establish and maintain regular attendance and appreciate your attention to this matter.
+
+Yours truly,
+
+{{supervisor}}
+
+Attachment: Attendance Record
+
+cc: Personnel File
+Union/Association President`;
+function generate(id){let e=E(id),start=e.start||new Date().toISOString().slice(0,10),end=new Date(start+"T12:00:00");end.setMonth(end.getMonth()+5);let vals={date:new Date().toISOString().slice(0,10),employee:e.name,position:e.position,school:e.school,step:e.step||1,salutation:e.name,review_months:db.rules.months,absence_count:occ(id),division_average:e.avg||"________________",monitor_start:start,monitor_end:end.toISOString().slice(0,10),advance_step:(e.step||1)+1,reduction_step:Math.max(0,(e.step||1)-1),medical_status:"[select whether]",supervisor:db.supervisor};let letter=template.replace(/{{(\w+)}}/g,(m,k)=>vals[k]??m);let attach=`ATTENDANCE RECORD — ${e.name}\nDate | Days | Reason | AMP classification\n`+A(id).sort((a,b)=>a.date.localeCompare(b.date)).map(a=>`${a.date} | ${a.days} | ${a.reason} | ${a.class}`).join("\n")+`\n\nCounted occurrences: ${occ(id)}\nCounted days: ${days(id)}\n\nVerify the record and classifications before issuing.`;modal(`<h2>Appendix 3-412 — Editable draft</h2><div class=notice warn><b>Management template reproduced.</b> Review all blanks and facts before issue. Clarify the rule inconsistency below with HR/management.</div><label>Letter</label><textarea id=letter style="min-height:480px">${esc(letter)}</textarea><label>Attendance Record attachment</label><textarea id=attachment>${esc(attach)}</textarea><div class=notice warn><b>Threshold clarification:</b> The supplied letter states “fewer than four incidents or six days” but later says advancement occurs at three incidents. Confirm intended OR/AND logic and whether days trigger advancement before operational use.</div><div class=actions><button class=primary onclick="saveDraft(${id})">Save draft</button><button onclick=printDraft()>Print / Save PDF</button></div>`)}
+function saveDraft(id){db.drafts.push({id:Date.now(),eid:id,date:new Date().toISOString().slice(0,10),letter:val("letter"),attachment:val("attachment")});save();close();docs()}
+function printDraft(){let l=esc(val("letter")).replace(/\n/g,"<br>"),a=esc(val("attachment")).replace(/\n/g,"<br>"),w=window.open("","_blank");w.document.write(`<html><body style="font:12pt Arial;line-height:1.5;margin:25mm"><div style="page-break-after:always">${l}</div><h3>Attachment: Attendance Record</h3>${a}</body></html>`);w.document.close();w.print()}
+function docs(){document.getElementById("documents").innerHTML=`<h2>Document generator</h2><div class=card><h3>FFSD Appendix 3-412 — Employee Attendance Management Program</h3><p>Uses the management-provided two-page standard letter. Employee facts and attendance record are inserted automatically; both outputs remain editable.</p><button class=primary onclick=selectDoc()>Generate step notification</button></div><div class=card><h3>Saved drafts</h3>${db.drafts.map(d=>`<p>${d.date} — ${esc(E(d.eid)?.name||"Employee")} — Draft <button onclick="openDraft(${d.id})">Open/edit</button></p>`).join("")||"No drafts saved."}</div>`}
+function selectDoc(){modal(`<h2>Select employee</h2><select id=de>${db.employees.map(e=>`<option value=${e.id}>${esc(e.name)}</option>`).join("")}</select><br><br><button class=primary onclick="let id=+val('de');close();generate(id)">Continue</button>`)}
+function openDraft(id){let d=db.drafts.find(x=>x.id==id);modal(`<h2>Edit saved draft</h2><label>Letter</label><textarea id=letter>${esc(d.letter)}</textarea><label>Attendance Record</label><textarea id=attachment>${esc(d.attachment)}</textarea><button class=primary onclick="d.letter=val('letter');d.attachment=val('attachment');save();close();docs()">Save changes</button><button onclick=printDraft()>Print / PDF</button>`)}
+function admin(){document.getElementById("admin").innerHTML=`<h2>Administration</h2><div class=two><div class=card><h3>Organization</h3><label>Organization name</label><input id=org value="${esc(db.org)}"><label>Supervisor / signatory</label><input id=sup value="${esc(db.supervisor)}"><button class=primary onclick="db.org=val('org');db.supervisor=val('sup');save();alert('Saved')">Save</button></div><div class=card><h3>Pilot thresholds</h3><label>Entry occurrences</label><input id=entry type=number value="${db.rules.entry}"><label>Advancement occurrences</label><input id=ao type=number value="${db.rules.advanceOcc}"><label>Advancement days</label><input id=ad type=number value="${db.rules.advanceDays}"><label>Monitoring period (months)</label><input id=mo type=number value="${db.rules.months}"><button class=primary onclick="db.rules={entry:+val('entry'),advanceOcc:+val('ao'),advanceDays:+val('ad'),months:+val('mo')};save();alert('Saved')">Save settings</button></div></div><div class=card><h3>Backup / reset</h3><button onclick=exportData()>Export JSON backup</button> <label class=btn>Import JSON backup<input type=file accept=.json onchange=importData(event) style="display:none"></label> <button onclick=resetDemo()>Reset demo data</button><button onclick=clearData()>Clear all data</button></div><div class=notice warn><b>Privacy:</b> This prototype stores data in this browser only. It has no login, encryption, role permissions, server backup or secure multi-user access. Use fictional/anonymized test data only until FFSD approves a secure environment.</div><div class=card><b>Known limitations</b><ul><li>Five months are calculated as calendar months, not working months.</li><li>No statutory holiday, school closure or employee schedule engine yet.</li><li>Thresholds are editable pilot settings, not verified policy interpretation.</li><li>Generated letters are drafts only; no email or personnel-file integration.</li></ul></div>`}
+function exportData(){let b=new Blob([JSON.stringify(db,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="FFSD_AMP_backup.json";a.click();URL.revokeObjectURL(a.href)}
+function importData(ev){let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.employees||!x.absences)throw 0;db=x;save();go("dashboard")}catch(e){alert("Invalid backup file")}};r.readAsText(ev.target.files[0])}
+function resetDemo(){if(confirm("Replace current records with demo records? Export backup first.")){db=JSON.parse(JSON.stringify(seed));save();go("dashboard")}}
+function clearData(){if(confirm("Delete all employees, absences and drafts in this browser?")){db.employees=[];db.absences=[];db.drafts=[];save();go("dashboard")}}
+function modal(s){
+ document.getElementById("box").innerHTML=`<div class="head no-print" style="justify-content:flex-end;margin-bottom:8px"><button type="button" onclick="close()">Close ✕</button></div>`+s;
+ document.getElementById("modal").classList.add("show");
+}
+function close(){document.getElementById("modal").classList.remove("show")}
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape")close()});
+document.getElementById("modal").addEventListener("click",function(ev){if(ev.target===this)close()});
+init();save();
+</script></body></html>
